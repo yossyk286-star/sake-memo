@@ -10,6 +10,7 @@ import { DAY_AMOUNT, guessLike, QUICK_DRINKS } from "@/lib/dayTotal";
 import { today } from "@/lib/lastScan";
 import { loadShopToday } from "@/lib/shopToday";
 import { addCustomDrink, addTally, loadCustomDrinks, loadPrices, removeLastTally, savePrice, todayTallies, usageOf, type Tally } from "@/lib/tally";
+import { addWater, drinkOrderOf, removeLastWater, todayWaters, type Water } from "@/lib/water";
 import { APP, WORDS } from "@/lib/appeal";
 import { tr, trv } from "@/lib/i18n";
 import type { TastingRecord } from "@/lib/types";
@@ -27,6 +28,7 @@ const hhmm = (t: number) => {
 export default function TonightPage() {
   const [records, setRecords] = useState<TastingRecord[] | null>(peekRecords);
   const [tallies, setTallies] = useState<Tally[]>([]);
+  const [waters, setWaters] = useState<Water[]>([]);
   const [shopNow, setShopNow] = useState("");
   const [prices, setPrices] = useState<Record<string, Record<string, number>>>({});
   const [custom, setCustom] = useState<{ name: string; like: Partial<TastingRecord> }[]>([]);
@@ -37,6 +39,7 @@ export default function TonightPage() {
   useEffect(() => {
     listRecords().then(setRecords);
     setTallies(todayTallies());
+    setWaters(todayWaters());
     setShopNow(loadShopToday());
     setPrices(loadPrices());
     setCustom(loadCustomDrinks());
@@ -83,6 +86,10 @@ export default function TonightPage() {
   // 目安を真ん中に置いたメーター。2倍で満タン
   const fill = Math.min(100, (total / (DAY_AMOUNT.guide * 2)) * 100);
   const over = total > DAY_AMOUNT.guide;
+
+  // お酒とお水の順番。お酒が2杯続いたら「次はお水の番」
+  const order = drinkOrderOf([...mine.map((r) => r.createdAt), ...tallies.map((t) => t.at)], waters);
+  const waterNext = order.length >= 2 && order.slice(-2).every((k) => k === "sake");
 
   // よく飲むもの：決まったもの＋自分で足したもの、よく押した順
   const quick = useMemo(() => {
@@ -135,6 +142,32 @@ export default function TonightPage() {
             <i />
           </div>
           <p className="tally-guide muted">{tr(DAY_AMOUNT.guideText)}</p>
+        </section>
+
+        <section className="card water-card">
+          <div className="water-head">
+            <h2>
+              {tr("お水")} <strong>{tr("{0}杯", waters.length)}</strong>
+            </h2>
+            {waters.length > 0 && (
+              <button type="button" className="btn-secondary water-minus" aria-label={tr("お水を1杯へらす")} onClick={() => setWaters(removeLastWater())}>
+                −
+              </button>
+            )}
+            <button type="button" className="btn-primary water-plus" onClick={() => setWaters(addWater())}>
+              {tr("＋ お水")}
+            </button>
+          </div>
+          {order.length > 0 && (
+            <p className="water-dots" aria-hidden="true">
+              {order.slice(-14).map((k, i) => (
+                <i key={i} data-kind={k} />
+              ))}
+            </p>
+          )}
+          <p className="muted" role="status">
+            {waterNext ? tr("お酒が続いています。次はお水の番です") : tr("お酒の合間に1杯はさむと、ゆっくり飲めます")}
+          </p>
         </section>
 
         {shown.map((s, i) => {

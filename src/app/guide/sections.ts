@@ -89,6 +89,10 @@ export const GUIDE: GuideSection[] = [
         en: "Register a bottle you bought and just add your impressions each time you drink it.",
       },
       {
+        ja: "先に飲みたい順が上に出ます。開けていない瓶は、開ける日を決めてとっておけます。日本酒は「お燗をつける」でタイマーが使えます。",
+        en: "The bottles to drink first are listed at the top. Set a date to save an unopened one, and tap “Warm it up” for a sake timer.",
+      },
+      {
         ja: "☆を付けたお酒は気になるタブにたまります。飲んだら「＋ 記録に追加」で記録へ。",
         en: "Starred drinks collect in Want. When you try one, tap “+ Add to log”.",
       },

@@ -113,5 +113,7 @@ export interface Bottle {
   low?: boolean;
   /** 自分で決めた残り（0〜1）と、決めたときの記録の数。そのあとの記録の分だけ減らしていく。後から増やした項目 */
   leftSet?: { ratio: number; count: number } | null;
+  /** とっておく瓶の、開ける予定の日 YYYY-MM-DD と理由。後から増やした項目 */
+  keep?: { date: string; why: string } | null;
   createdAt: number;
 }

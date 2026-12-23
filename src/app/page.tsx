@@ -26,6 +26,8 @@ import BackupNudge from "@/components/BackupNudge";
 import MonthRecap from "@/components/MonthRecap";
 import { drinkTitle } from "@/components/RecordCard";
 import NumText from "@/components/NumText";
+import MorningCard from "@/components/MorningCard";
+import { loadMornings, type Morning } from "@/lib/morning";
 import MomentCard from "@/components/MomentCard";
 import ShopCapsule from "@/components/ShopCapsule";
 import RecordCalendar from "@/components/RecordCalendar";
@@ -100,6 +102,10 @@ export default function RecordsPage() {
       localStorage.setItem(VIEW_KEY, v);
     } catch {}
   }
+
+  // 飲んだ次の朝のひとこと。日付の横に出す
+  const [mornings, setMornings] = useState<Record<string, Morning>>({});
+  useEffect(() => setMornings(loadMornings()), []);
 
   // 閉じている月の中身は、画面が出て落ち着いてから作る（タブを移った瞬間に全部の記録を作ると、かくっと止まる）
   const [allMonths, setAllMonths] = useState(false);
@@ -283,6 +289,7 @@ export default function RecordsPage() {
                 <NumText text={dayTotal(day.records)} />
               </span>
             ))}
+          {!filtering && mornings[day.date] && <span className="day-morning">{tr("翌朝：{0}", mornings[day.date].feel)}</span>}
         </h2>
       )}
       <div className="list-group">
@@ -384,6 +391,7 @@ export default function RecordsPage() {
             </span>
           </Link>
         )}
+        {records && <MorningCard records={records} onSaved={setMornings} />}
         {records && <YearRecapCard records={records} />}
         {records && records.length > 0 && <MomentCard />}
         {records && <MonthRecap records={records} titleOf={drinkTitle} />}
