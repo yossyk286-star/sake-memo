@@ -12,8 +12,16 @@ const KEY = "sake-memo:last-scan";
 /** 一覧が変わったときに流す合図（下のタブの件数を合わせる） */
 export const LAST_SCAN_EVENT = "sake-memo:last-scan-changed";
 
+/** 1日の区切り（朝5時）。夜中の0時を過ぎても、同じ夜として数える */
+const DAY_STARTS_AT = 5;
+
+/** 区切りのぶん戻した時刻。日付だけを見る時に使う（夜中1時なら、前の日になる） */
+export function nightNow(now = new Date()) {
+  return new Date(now.getTime() - DAY_STARTS_AT * 3600_000);
+}
+
 export function today() {
-  const d = new Date();
+  const d = nightNow();
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }

@@ -6,6 +6,7 @@ import BackLink from "@/components/BackLink";
 import { beep } from "@/lib/beep";
 import { getBottle } from "@/lib/db";
 import { tr } from "@/lib/i18n";
+import { dropTimer, keepTimer, keptTimer } from "@/lib/timerKeep";
 import { useWakeLock } from "@/lib/useWakeLock";
 
 /** つける時間の目安（徳利1本。お湯をわかして火を止め、肩までつけた時）。蔵元の案内にあった時間 */
@@ -16,6 +17,10 @@ const KANS = [
 type Serve = (typeof KANS)[number]["serve"];
 
 const KEY = "sake-memo:kan-times";
+/** つけている途中のタイマー */
+const RUN_KEY = "sake-memo:kan-run";
+/** できあがってからも、この時間は「できあがり」を出す（ミリ秒） */
+const KEEP_AFTER = 10 * 60_000;
 
 /** 自分で直した時間。徳利やお湯の量で変わるので、次からもその時間で始める */
 function loadTimes(): Partial<Record<Serve, number>> {
@@ -49,6 +54,14 @@ function Kan() {
   const left = endAt === null ? total : Math.max(0, Math.ceil((endAt - now) / 1000));
   const running = endAt !== null && left > 0;
   const done = endAt !== null && left === 0;
+  // 途中でページが読み直されたら、続きから
+  useEffect(() => {
+    const run = keptTimer<{ serve: Serve; endAt: number }>(RUN_KEY, id ?? "");
+    if (!run || !KANS.some((k) => k.serve === run.serve)) return;
+    setServe(run.serve);
+    setNow(Date.now());
+    setEndAt(run.endAt);
+  }, [id]);
   useEffect(() => {
     if (!running) return;
     const t = setInterval(() => setNow(Date.now()), 200);
@@ -63,14 +76,29 @@ function Kan() {
   }, [done]);
   useEffect(() => () => void audio.current?.close().catch(() => {}), []);
 
-  function start() {
+  function wakeAudio() {
     try {
       audio.current ??= new AudioContext();
       audio.current.resume().catch(() => {});
     } catch {}
+  }
+  // 続きから始めた時は、画面のどこかに触ったら音が出るようになる
+  useEffect(() => {
+    if (!running) return;
+    window.addEventListener("pointerup", wakeAudio, { once: true });
+    return () => window.removeEventListener("pointerup", wakeAudio);
+  }, [running]);
+  function start() {
+    wakeAudio();
     const t = Date.now();
+    const end = t + total * 1000;
     setNow(t);
-    setEndAt(t + total * 1000);
+    setEndAt(end);
+    keepTimer(RUN_KEY, id ?? "", end + KEEP_AFTER, { serve, endAt: end });
+  }
+  function stop() {
+    dropTimer(RUN_KEY);
+    setEndAt(null);
   }
   function change(d: number) {
     const next = { ...times, [serve]: Math.min(900, Math.max(30, total + d)) };
@@ -92,7 +120,7 @@ function Kan() {
               className="chip"
               aria-pressed={serve === k.serve}
               disabled={running}
-              onClick={() => (setServe(k.serve), setEndAt(null))}
+              onClick={() => (setServe(k.serve), stop())}
             >
               {tr(k.serve)} {k.deg}℃
             </button>
@@ -125,7 +153,7 @@ function Kan() {
         <p className="muted">{tr("徳利1本の目安です。徳利やお湯の量で変わるので、ぬるい時は時間をふやしてください。徳利は熱くなるので気をつけて。")}</p>
       </section>
       {running ? (
-        <button type="button" className="btn-secondary" onClick={() => setEndAt(null)}>
+        <button type="button" className="btn-secondary" onClick={stop}>
           {tr("やめる")}
         </button>
       ) : (
@@ -134,7 +162,7 @@ function Kan() {
         </button>
       )}
       {done && id && (
-        <button type="button" className="btn-primary" onClick={() => router.replace(`/new?bottle=${id}&kan=${encodeURIComponent(kan.serve)}`)}>
+        <button type="button" className="btn-primary" onClick={() => (dropTimer(RUN_KEY), router.replace(`/new?bottle=${id}&kan=${encodeURIComponent(kan.serve)}`))}>
           {tr("飲んだ・記録する")}
         </button>
       )}

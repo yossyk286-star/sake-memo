@@ -1,3 +1,4 @@
+import { nightNow } from "./lastScan";
 import type { Bottle, Kind, TastingRecord } from "./types";
 
 /** 瓶のよくある量（ml）。登録のときに選ばなかったら種類で決める */
@@ -39,7 +40,7 @@ export function drinkWithin(b: Bottle): number | null {
   return null;
 }
 
-export function daysSinceDate(date: string, now = new Date()) {
+export function daysSinceDate(date: string, now = nightNow()) {
   const [y, m, d] = date.split("-").map(Number);
   const t = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(y, m - 1, d).getTime();
   return Math.round(t / 86_400_000);
