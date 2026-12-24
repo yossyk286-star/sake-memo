@@ -1,6 +1,7 @@
 import { placeOf } from "./origins";
 import type { TastingRecord } from "./types";
 import { tr } from "./i18n";
+import { nightNow } from "./lastScan";
 import { alcoholGrams } from "./dayTotal";
 import { loadFeatures } from "./features";
 
@@ -136,7 +137,7 @@ function seasonLines(now: Date): string[] {
  */
 export function buddyLine(r: TastingRecord, all: TastingRecord[], opts: { fromWish?: boolean } = {}, now = new Date()): BuddyLine {
   const others = all.filter((x) => x.id !== r.id);
-  const isToday = r.date === localDate(now);
+  const isToday = r.date === localDate(nightNow(now));
   const sameDay = all.filter((x) => x.date === r.date).length;
   // 飲みすぎの目安は設定の「1日の純アルコール量」（38）。超えたら心配、1.5倍でもっと心配
   const grams = all.filter((x) => x.date === r.date).reduce((g, x) => g + alcoholGrams(x), 0);
@@ -305,16 +306,17 @@ const daysBetween = (a: string, b: string) => Math.round((new Date(`${b}T12:00:0
  * - 金曜の夕方から夜（週に1回）
  */
 export function openLine(records: TastingRecord[], now = new Date()): BuddyLine | null {
-  const today = localDate(now);
+  const night = nightNow(now);
+  const today = localDate(night);
   const seen = loadSeen();
   const next: Seen = { ...seen, lastOpen: today };
   let line: BuddyLine | null = null;
 
-  const ago = new Date(now);
+  const ago = new Date(night);
   ago.setFullYear(ago.getFullYear() - 1);
   const yearAgo = records.filter((r) => r.date === localDate(ago));
   const gap = seen.lastOpen ? daysBetween(seen.lastOpen, today) : 0;
-  const yesterday = new Date(now);
+  const yesterday = new Date(night);
   yesterday.setDate(yesterday.getDate() - 1);
   const lastNight = records.filter((r) => r.date === localDate(yesterday)).length;
 

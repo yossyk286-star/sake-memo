@@ -1,10 +1,10 @@
 import { FLAVORS } from "./glossary";
-import { today } from "./lastScan";
+import { nightNow, today } from "./lastScan";
 import type { Kind, TastingRecord } from "./types";
 
 /** 今日から n 日前の「YYYY-MM-DD」 */
 export function daysAgo(n: number) {
-  const d = new Date();
+  const d = nightNow();
   d.setDate(d.getDate() - n);
   const pad = (x: number) => String(x).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

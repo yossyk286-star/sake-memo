@@ -18,7 +18,8 @@ import EmptyState from "@/components/EmptyState";
 import { tr, trJoin, trv } from "@/lib/i18n";
 import { askConfirm } from "@/components/ConfirmSheet";
 import { reducedMotion, useFeatures } from "@/lib/features";
-import { BOTTLE_SIZES, daysSinceDate, drinkWithin, openedOf, remaining } from "@/lib/bottleLife";
+import { BOTTLE_SIZES, daysSinceDate, drinkFirst, drinkWithin, isNama, openedOf, remaining, tasteByDay, type DrinkNext } from "@/lib/bottleLife";
+import TasteLine from "@/components/TasteLine";
 
 function emptyBottle(): Omit<Bottle, "id" | "createdAt"> {
   return {
@@ -171,7 +172,7 @@ function BottleCard({
   const within = drinkWithin(b);
   const late = days !== null && within !== null && days >= within;
   return (
-    <article className="card" style={{ gap: 6, opacity: b.finished ? 0.7 : 1 }}>
+    <article id={`bottle-${b.id}`} className="card bottle-card" style={{ gap: 6, opacity: b.finished ? 0.7 : 1 }}>
       <div className="card-top">
         <h2 style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <i className="kind-dot" style={{ background: kindColor(b.kind) }} aria-hidden="true" />
@@ -250,7 +251,7 @@ function BottleCard({
       {!b.finished && (
         <p className={late ? "open-days is-late" : "open-days muted"}>
           {days === null ? (
-            <button type="button" className="text-btn" onClick={() => onChange({ ...b, openedAt: today() })}>
+            <button type="button" className="text-btn" onClick={() => onChange({ ...b, openedAt: today(), keep: null })}>
               {tr("今日開けた")}
             </button>
           ) : (
@@ -261,6 +262,8 @@ function BottleCard({
           )}
         </p>
       )}
+      {!b.finished && days === null && <KeepEdit bottle={b} onChange={onChange} />}
+      <TasteLine points={tasteByDay(b, mine)} />
       <p style={{ margin: 0, fontSize: 15 }}>
         {mine.length > 0 ? (
           <>
@@ -294,6 +297,11 @@ function BottleCard({
             {tr("飲んだ・記録する")}
           </Link>
         )}
+        {!b.finished && b.kind === "日本酒" && b.style !== "スパークリング" && (
+          <Link href={`/kan?bottle=${b.id}`} className="btn-secondary" style={{ flex: "1 0 100%", whiteSpace: "nowrap" }}>
+            {tr("お燗をつける")}
+          </Link>
+        )}
         {!b.finished && (
           <button
             type="button"
@@ -314,6 +322,123 @@ function BottleCard({
   );
 }
 
+/** 押した瓶のカードまで動かす */
+function jumpTo(id: string) {
+  document.getElementById(`bottle-${id}`)?.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
+}
+
+function firstNote({ bottle, opened, left }: DrinkNext) {
+  if (opened === null) return left === null ? tr("まだ開けていない・急がなくて大丈夫") : tr("生酒・まだ開けていない・冷蔵庫へ");
+  const since = opened === 0 ? tr("今日開けた") : tr("開けて{0}日", opened);
+  if (left === null) return bottle.kind === "ビール" ? since : tr("{0}・急がなくて大丈夫", since);
+  return left > 0 ? tr("{0}・あと{1}日くらい", since, left) : tr("{0}・そろそろ飲みきりたい頃です", since);
+}
+
+/** 先に飲むなら、この順。急ぐ瓶がある時だけ、3本まで出す */
+function FirstList({ list }: { list: DrinkNext[] }) {
+  if (list.length < 2 || list[0].left === null) return null;
+  return (
+    <section className="card first-list">
+      <h2>{tr("先に飲むなら、この順")}</h2>
+      <ol>
+        {list.slice(0, 3).map((x, i) => (
+          <li key={x.bottle.id}>
+            <button type="button" onClick={() => jumpTo(x.bottle.id)}>
+              <span className="first-no" data-hurry={x.left === null ? "no" : x.left <= 3 ? "now" : "soon"}>
+                {tr("{0}番", i + 1)}
+              </span>
+              <span className="first-name">
+                <strong>{trv(x.bottle.name)}</strong>
+                <span className="muted">{firstNote(x)}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p className="muted">{tr("日数はお酒の種類ごとの目安です。")}</p>
+    </section>
+  );
+}
+
+const shortDay = (d: string) => d.slice(5).split("-").map(Number).join("/");
+
+/** 開ける日を決めてとっておく瓶。日が近い順 */
+function KeepList({ bottles }: { bottles: Bottle[] }) {
+  if (bottles.length === 0) return null;
+  return (
+    <section className="card keep-list">
+      <h2>{tr("とっておきのお酒")}</h2>
+      {bottles.map((b) => {
+        const left = -daysSinceDate(b.keep!.date);
+        return (
+          <button key={b.id} type="button" onClick={() => jumpTo(b.id)}>
+            <span className="keep-top">
+              <strong>{trv(b.name)}</strong>
+              <span className="keep-left">{left === 0 ? tr("今日です") : tr("あと{0}日", left)}</span>
+            </span>
+            <span>{[tr("{0}に開ける", shortDay(b.keep!.date)), b.keep!.why].filter(Boolean).join(tr("・"))}</span>
+            {isNama(b) && <span className="muted">{tr("生酒なので冷蔵庫へ。長く置くと味が変わります")}</span>}
+          </button>
+        );
+      })}
+    </section>
+  );
+}
+
+/** まだ開けていない瓶に、開ける日と理由を付ける */
+function KeepEdit({ bottle: b, onChange }: { bottle: Bottle; onChange: (b: Bottle) => void }) {
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState(b.keep?.date ?? "");
+  const [why, setWhy] = useState(b.keep?.why ?? "");
+  if (!open) {
+    return (
+      <button type="button" className="text-btn keep-open" onClick={() => setOpen(true)}>
+        {b.keep ? tr("{0}に開ける予定・変える", shortDay(b.keep.date)) : tr("開ける日を決めて、とっておく")}
+      </button>
+    );
+  }
+  return (
+    <form
+      className="keep-edit"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!date) return;
+        onChange({ ...b, keep: { date, why: why.trim() } });
+        setOpen(false);
+      }}
+    >
+      {isNama(b) && <p className="open-days is-late">{tr("生酒は早めに飲むお酒です。とっておくなら冷蔵庫で、近い日にするのがおすすめです。")}</p>}
+      <div className="field">
+        <label className="label" htmlFor={`keep-${b.id}`}>
+          {tr("開ける日")}
+        </label>
+        <input id={`keep-${b.id}`} type="date" className="input" min={today()} value={date} onChange={(e) => setDate(e.target.value)} />
+      </div>
+      <div className="field">
+        <label className="label" htmlFor={`why-${b.id}`}>
+          {tr("理由（なくてもよい）")}
+        </label>
+        <input id={`why-${b.id}`} className="input" maxLength={30} placeholder={tr("例：お正月に家で")} value={why} onChange={(e) => setWhy(e.target.value)} />
+      </div>
+      <div className="row">
+        <button type="submit" className="btn-primary" style={{ flex: 1 }} disabled={!date}>
+          {tr("決める")}
+        </button>
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => {
+            if (b.keep) onChange({ ...b, keep: null });
+            setOpen(false);
+          }}
+        >
+          {b.keep ? tr("予定をなくす") : tr("やめる")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 /** 家で飲むために買ったお酒。1本を何回かに分けて記録し、味の変化も追える */
 export default function BottlesPage() {
   const [bottles, setBottles] = useState<Bottle[] | null>(peekBottles);
@@ -325,6 +450,24 @@ export default function BottlesPage() {
   }, []);
 
   const [open, done] = useMemo(() => [(bottles ?? []).filter((b) => !b.finished), (bottles ?? []).filter((b) => b.finished)], [bottles]);
+
+  // とっておく瓶は日が近い順に、ほかは先に飲みたい順に、上にまとめて出す
+  const kept = useMemo(
+    () =>
+      open
+        .filter(
+          (b) =>
+            b.keep &&
+            b.keep.date >= today() &&
+            !openedOf(
+              b,
+              records.filter((r) => r.bottleId === b.id),
+            ),
+        )
+        .sort((a, b) => a.keep!.date.localeCompare(b.keep!.date)),
+    [open, records],
+  );
+  const first = useMemo(() => drinkFirst(open, records, today()), [open, records]);
 
   async function change(b: Bottle) {
     // 残りわずかにしたら、相棒が次の1本を探すよう声をかける
@@ -358,6 +501,8 @@ export default function BottlesPage() {
             {tr("買ったお酒を上の「＋ 買ったお酒を登録」から入れておくと、飲むたびにすぐ記録できるよ。")}
           </EmptyState>
         )}
+        <KeepList bottles={kept} />
+        <FirstList list={first} />
         {open.map((b) => (
           <BottleCard key={b.id} bottle={b} records={records} onChange={change} onDelete={remove} />
         ))}

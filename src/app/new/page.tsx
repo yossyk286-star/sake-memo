@@ -14,7 +14,7 @@ import { stars } from "@/components/RecordCard";
 import { deleteWish, getBottle, getWish, listBottles, listRecords } from "@/lib/db";
 import { loadLastScan, markRecorded } from "@/lib/lastScan";
 import { drinkToDraft, type ScannedDrink } from "@/lib/menuScan";
-import { bestServeNote, serveNoteText } from "@/lib/serveNote";
+import { bestServeNote, emptyServeNote, serveNoteText, TEMP_NAMES } from "@/lib/serveNote";
 import type { Bottle, RecordDraft, TastingRecord } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 import BackLink from "@/components/BackLink";
@@ -33,8 +33,10 @@ function fromLabel(from: string) {
 }
 
 /** 家のお酒から記録する画面。お酒の情報は登録したものを入れて、感想だけ書けばよいようにする */
-function BottleRecord({ bottle, count, best }: { bottle: Bottle; count: number; best?: TastingRecord }) {
+function BottleRecord({ bottle, count, best, kan }: { bottle: Bottle; count: number; best?: TastingRecord; kan: string | null }) {
   const router = useRouter();
+  // お燗のタイマーから来たら、つけた温度を入れておく
+  const warmed = kan ? TEMP_NAMES.find((t) => t.startsWith(kan)) : undefined;
   return (
     <>
       <section className="tips" style={{ margin: "16px 16px 0" }}>
@@ -42,7 +44,12 @@ function BottleRecord({ bottle, count, best }: { bottle: Bottle; count: number; 
         <p className="term-desc" style={{ margin: 0 }}>
           {tr("{0}回目の記録です。開けてからの味の変化も残しておくと面白いです。", count + 1)}
         </p>
-        {best?.serveNote && (
+        {warmed && (
+          <p className="term-desc" style={{ margin: 0 }}>
+            {tr("いまつけた温度を入れています：{0}", warmed)}
+          </p>
+        )}
+        {!warmed && best?.serveNote && (
           <p className="term-desc" style={{ margin: 0 }}>
             {tr(
               "このお酒でいちばん良かった回（{0}・{1}）の飲み方を入れています：{2}",
@@ -64,8 +71,8 @@ function BottleRecord({ bottle, count, best }: { bottle: Bottle; count: number; 
           menuNote: bottle.note,
           shop: "家",
           bottleId: bottle.id,
-          serve: best?.serve ?? null,
-          serveNote: best?.serveNote,
+          serve: warmed ? kan : (best?.serve ?? null),
+          serveNote: warmed ? { ...emptyServeNote(), temp: warmed } : best?.serveNote,
         }}
         drinkFilled
         onSaved={() => router.replace("/bottles")}
@@ -180,7 +187,7 @@ function NewRecord() {
           </Link>
           <h1>{tr("家のお酒を記録")}</h1>
         </header>
-        {bottle && <BottleRecord bottle={bottle.bottle} count={bottle.count} best={bottle.best} />}
+        {bottle && <BottleRecord bottle={bottle.bottle} count={bottle.count} best={bottle.best} kan={params.get("kan")} />}
       </>
     );
   }

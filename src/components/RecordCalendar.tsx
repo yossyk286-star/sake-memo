@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { getLang, tr } from "@/lib/i18n";
+import { today } from "@/lib/lastScan";
 import { kindColor } from "./RecordCard";
 import type { TastingRecord } from "@/lib/types";
 
@@ -18,7 +19,7 @@ export default function RecordCalendar({
   records: TastingRecord[];
   renderDay: (day: { date: string; records: TastingRecord[] }, i: number) => React.ReactNode;
 }) {
-  const latest = records[0]?.date ?? new Date().toISOString().slice(0, 10);
+  const latest = records[0]?.date ?? today();
   const [month, setMonth] = useState(latest.slice(0, 7));
   const [picked, setPicked] = useState<string | null>(latest);
   const byDate = useMemo(() => {
@@ -39,7 +40,7 @@ export default function RecordCalendar({
   const title = en ? new Date(y, mo - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" }) : tr("{0}年{1}月", y, mo);
   const week = en ? ["S", "M", "T", "W", "T", "F", "S"] : [..."日月火水木金土"];
   const count = [...byDate.keys()].filter((d) => d.startsWith(month)).reduce((n, d) => n + byDate.get(d)!.length, 0);
-  const todayStr = new Date().toLocaleDateString("sv-SE");
+  const todayStr = today();
 
   return (
     <>
